@@ -1,0 +1,10 @@
+data/raw
+data/real_test_*/
+checkpoints/
+outputs/
+__pycache__/
+*.pyc
+.env
+kaggle.json
+.venv/
+.vscode/
