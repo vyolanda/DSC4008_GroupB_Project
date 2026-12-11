@@ -13,7 +13,7 @@ Investigating whether left-right facial symmetry improves image inpainting on an
 | `2a` | RePaint + Mirror Nudge | Nudges clean-image estimate `P_t` toward visible mirrored pixels during sampling | Training-free (unmasked DDPM pretraining)
 
 ## Data
-Kaggle `andrewmvd/animal-faces` (official AFHQ split: 14,630 train / 1,500 val). Not committed.
+Kaggle `andrewmvd/animal-faces` (official AFHQ split: 14,630 train / 1,500 val).
 ```bash
 pip install -r requirements.txt
 export KAGGLE_API_TOKEN=...     # never commit this
