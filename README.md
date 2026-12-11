@@ -1,41 +1,16 @@
-# Filling the Missing Square: Supervised vs Unsupervised Inpainting on Animal Faces
+# Does Facial Symmetry Help Image Inpainting?
 
-Deep learning course project. Inpainting a square hole (10-40% of the image) on AFHQ.
+Investigating whether left-right facial symmetry improves image inpainting on animal faces (**AFHQ** at $128 \times 128$) across a supervised **StyleGAN2** inpainter and a training-free **RePaint (U-ViT)** diffusion inpainter.
 
 ## Methods
-| # | File | Method | Supervision |
-|---|------|--------|-------------|
-| 1 | `src/methods/mae.py` | MAE | self-supervised |
-| 2 | `src/methods/stylegan_inversion.py` | StyleGAN Inversion | unsupervised |
-| 3 | `src/methods/stylegan_noninversion.py` | StyleGAN Non-Inversion | supervised |
-| 4 | `src/methods/mirror_conditioned.py` | Mirror-Conditioned (StyleGAN) | supervised |
-| 5 | `src/methods/repaint.py` | RePaint | unsupervised |
-| 6 | `src/methods/mirror_diffusion.py` | Mirror-Guided RePaint, training-free adaptive guidance (ours) | unsupervised |
-
-## Layout
-```
-configs/data.yaml            dataset + mask settings (shared by all methods)
-scripts/download_data.py     Kaggle download (andrewmvd/animal-faces)
-scripts/prepare_data.py      split sizes; --export real test images for FID
-scripts/run_eval.py          evaluate a method on the fixed test set
-src/data/preprocessing.py    dataset, resize, [-1,1] normalisation, fixed test masks
-src/data/masks.py            square / one-sided / centre masks, compositing
-src/eval/metrics.py          PSNR, SSIM, LPIPS (hole only), FID, diversity
-src/eval/evaluate.py         shared evaluation loop
-src/diffusion/               DDPM schedule, U-Net (diffusers), resumable training, RePaint schedule
-scripts/m1_mae.py ... m6_*.py   ONE SCRIPT PER METHOD, each with `train` and/or `eval` commands
-scripts/smoke_test.py        tiny CPU test of all six methods: run it before using the cluster GPU
-scripts/train_ddpm.py        (older) diffusion training entry point, kept for queued jobs
-src/gan/                     StyleGAN2-style generator/encoder/discriminator in plain PyTorch + GAN training loop
-src/methods/base.py          Inpainter interface: fill(masked, mask, K)
-src/methods/baselines.py     grey fill, mirror paste (sanity baselines)
-src/eval/results.py          save / load per-method metrics -> comparison table
-notebooks/                   one notebook per pipeline (Colab / Kaggle / university GPU):
-  00_data_and_baselines      download, masks, sanity baselines
-  01_mae  02_stylegan_inversion  03_stylegan_noninversion
-  04_mirror_conditioned  05_repaint  06_mirror_guided_repaint
-  07_results                 comparison tables and figures
-```
+| ID | Method | Description | Training / Supervision |
+| :--- | :--- | :--- | :--- |
+| `1` | StyleGAN Baseline | CoModGAN-style StyleGAN2 inpainter on masked input and mask | Supervised (`L_adv`, `L1_hole`, `L_LPIPS`, R1) |
+| `1a` | Mirror Input | Adds 4 channels (`flip(x_bar)`, `flip(m)`) to the generator input | Supervised |
+| `1b` | Mirror Input + Strict Loss | `1a` plus pixel-wise L1 symmetry penalty on the composite | Supervised |
+| `1c` | Mirror Input + Tolerant Loss | `1a` plus coarse $16 \times 16$ edge-block symmetry loss weighted by real-face symmetry | Supervised |
+| `2` | RePaint | Training-free diffusion inpainting with U-ViT backbone and resampling | Training-free (unmasked DDPM pretraining) |
+| `2a` | RePaint + Mirror Nudge | Nudges clean-image estimate `P_t` toward visible mirrored pixels during sampling | Training-free (unmasked DDPM pretraining)
 
 ## Data
 Kaggle `andrewmvd/animal-faces` (official AFHQ split: 14,630 train / 1,500 val, 512x512). Not committed.
@@ -46,7 +21,18 @@ python scripts/download_data.py
 python scripts/prepare_data.py
 python scripts/run_eval.py --method mirror_paste --n 100
 ```
-Test masks are fixed by seed, so every method is scored on identical holes.
 
-## Status
-Done: data pipeline, masks, metrics, eval loop, baselines, one notebook per pipeline, Slurm templates, RePaint sampler (Method 5) and mirror guidance (Method 6), DDPM training script. All six methods are implemented and pass the CPU smoke test (`python scripts/smoke_test.py`). Trained so far: diffusion model (Methods 5/6). MAE and the GANs are written but not yet trained at scale.
+## Experimental Setup
+
+* **Dataset**: AFHQ ($128 \times 128$, scaled to $[-1, 1]$), 14,630 training faces and 1,500 test faces across cats, dogs, and wild animals[cite: 8].
+* **Hole Types**:
+  * **One-sided**: Square covering 10–25% of the image on one half (100% mirror visible inside hole)[cite: 8].
+  * **Square**: Random square covering 10–40% of the image (~13% mirror visible on average)[cite: 8].
+  * **Centre**: Fixed 20% square in the centre (~2% mirror visible)[cite: 8].
+* **Metrics**: Computed inside the hole mask only, averaged over $K = 3$ fills per face[cite: 8].
+  * **Quality**: LPIPS (AlexNet, primary), PSNR (peak-to-peak range 2), and SSIM[cite: 8].
+  * **Diversity**: Mean pairwise LPIPS across the $K = 3$ fills[cite: 8].
+  * **Reference Baselines**: Mid-grey fill and mirror paste[cite: 8].
+* **Evaluation Splits**: GAN variants evaluated on all 1,500 test faces; RePaint and `2a` evaluated on 300 test faces (48 faces for the timing and strength grid study)
+
+
